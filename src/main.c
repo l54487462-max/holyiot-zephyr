@@ -7,15 +7,14 @@
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
-#include <string.h>
 
 /* HOLYIOT-21014 RGB */
+#define LED_PORT      "GPIO_0"
 #define LED_RED_PIN   29
 #define LED_GREEN_PIN 30
 #define LED_BLUE_PIN  28
-#define LED_PORT      "GPIO_0"
 
-/* Custom UUIDs */
+/* Custom Bluetooth UUIDs */
 #define BT_UUID_HOLYIOT_SERVICE \
     BT_UUID_DECLARE_128(BT_UUID_128_ENCODE( \
     0x7b2e0001, 0x6d3a, 0x4f91, \
@@ -37,9 +36,9 @@ static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
     rgb[1] = green;
     rgb[2] = blue;
 
-    gpio_pin_set(gpio_dev, LED_RED_PIN, red == 0);
-    gpio_pin_set(gpio_dev, LED_GREEN_PIN, green == 0);
-    gpio_pin_set(gpio_dev, LED_BLUE_PIN, blue == 0);
+    gpio_pin_set(gpio_dev, LED_RED_PIN, red ? 0 : 1);
+    gpio_pin_set(gpio_dev, LED_GREEN_PIN, green ? 0 : 1);
+    gpio_pin_set(gpio_dev, LED_BLUE_PIN, blue ? 0 : 1);
 }
 
 /* GATT write */
@@ -78,7 +77,7 @@ static ssize_t rgb_read(
         rgb, sizeof(rgb));
 }
 
-/* GATT service */
+/* Bluetooth service */
 BT_GATT_SERVICE_DEFINE(holyiot_service,
     BT_GATT_PRIMARY_SERVICE(BT_UUID_HOLYIOT_SERVICE),
 
@@ -104,11 +103,11 @@ static const struct bt_data scan_response[] = {
         sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 };
 
-/* Connection callbacks */
+/* Connection events */
 static void connected(struct bt_conn *conn, uint8_t err)
 {
     if (err) {
-        printk("Connection failed: %u\n", err);
+        printk("Connection error: %u\n", err);
         return;
     }
 
@@ -146,26 +145,9 @@ int main(void)
         return 0;
     }
 
-    err = gpio_pin_configure(gpio_dev, LED_RED_PIN,
-                             GPIO_OUTPUT_ACTIVE);
-    if (err) {
-        printk("Red GPIO error: %d\n", err);
-        return 0;
-    }
-
-    err = gpio_pin_configure(gpio_dev, LED_GREEN_PIN,
-                             GPIO_OUTPUT_ACTIVE);
-    if (err) {
-        printk("Green GPIO error: %d\n", err);
-        return 0;
-    }
-
-    err = gpio_pin_configure(gpio_dev, LED_BLUE_PIN,
-                             GPIO_OUTPUT_ACTIVE);
-    if (err) {
-        printk("Blue GPIO error: %d\n", err);
-        return 0;
-    }
+    gpio_pin_configure(gpio_dev, LED_RED_PIN, GPIO_OUTPUT);
+    gpio_pin_configure(gpio_dev, LED_GREEN_PIN, GPIO_OUTPUT);
+    gpio_pin_configure(gpio_dev, LED_BLUE_PIN, GPIO_OUTPUT);
 
     set_rgb(0, 0, 0);
 
