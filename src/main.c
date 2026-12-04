@@ -6,42 +6,43 @@
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
 #include <zephyr/sys/printk.h>
+#include <zephyr/sys/util.h>
 #include <string.h>
 
-/* HOLYIOT-21014 RGB GPIO */
+/* HOLYIOT-21014 RGB */
 #define LED_RED_PIN   29
 #define LED_GREEN_PIN 30
 #define LED_BLUE_PIN  28
 #define LED_PORT      "GPIO_0"
 
-/* Custom GATT UUID */
+/* Custom UUIDs */
 #define BT_UUID_HOLYIOT_SERVICE \
     BT_UUID_DECLARE_128(BT_UUID_128_ENCODE( \
-    0x7b2e0001, 0x6d3a, 0x4f91, 0xa2c8, 0x5e1042101400))
+    0x7b2e0001, 0x6d3a, 0x4f91, \
+    0xa2, 0xc8, 0x5e, 0x10, 0x42, 0x10, 0x14, 0x00))
 
 #define BT_UUID_HOLYIOT_RGB \
     BT_UUID_DECLARE_128(BT_UUID_128_ENCODE( \
-    0x7b2e0002, 0x6d3a, 0x4f91, 0xa2c8, 0x5e1042101400))
+    0x7b2e0002, 0x6d3a, 0x4f91, \
+    0xa2, 0xc8, 0x5e, 0x10, 0x42, 0x10, 0x14, 0x00))
 
 static const struct device *gpio_dev;
-
 static uint8_t rgb[3] = {0, 0, 0};
-
 static struct bt_conn *current_conn;
 
-/* RGB LEDs are active-low */
+/* LEDs active-low */
 static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
 {
     rgb[0] = red;
     rgb[1] = green;
     rgb[2] = blue;
 
-    gpio_pin_set(gpio_dev, LED_RED_PIN, !red);
-    gpio_pin_set(gpio_dev, LED_GREEN_PIN, !green);
-    gpio_pin_set(gpio_dev, LED_BLUE_PIN, !blue);
+    gpio_pin_set(gpio_dev, LED_RED_PIN, red == 0);
+    gpio_pin_set(gpio_dev, LED_GREEN_PIN, green == 0);
+    gpio_pin_set(gpio_dev, LED_BLUE_PIN, blue == 0);
 }
 
-/* GATT write callback */
+/* GATT write */
 static ssize_t rgb_write(
     struct bt_conn *conn,
     const struct bt_gatt_attr *attr,
@@ -58,13 +59,13 @@ static ssize_t rgb_write(
 
     set_rgb(data[0], data[1], data[2]);
 
-    printk("RGB: R=%u G=%u B=%u\n",
+    printk("RGB: %u %u %u\n",
            data[0], data[1], data[2]);
 
     return len;
 }
 
-/* GATT read callback */
+/* GATT read */
 static ssize_t rgb_read(
     struct bt_conn *conn,
     const struct bt_gatt_attr *attr,
@@ -73,10 +74,11 @@ static ssize_t rgb_read(
     uint16_t offset)
 {
     return bt_gatt_attr_read(
-        conn, attr, buf, len, offset, rgb, sizeof(rgb));
+        conn, attr, buf, len, offset,
+        rgb, sizeof(rgb));
 }
 
-/* Custom GATT service */
+/* GATT service */
 BT_GATT_SERVICE_DEFINE(holyiot_service,
     BT_GATT_PRIMARY_SERVICE(BT_UUID_HOLYIOT_SERVICE),
 
@@ -90,10 +92,10 @@ BT_GATT_SERVICE_DEFINE(holyiot_service,
     )
 );
 
-/* Advertising data */
+/* Advertising */
 static const struct bt_data advertising[] = {
     BT_DATA_BYTES(BT_DATA_FLAGS,
-        (BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR)),
+        BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR),
 };
 
 static const struct bt_data scan_response[] = {
@@ -106,13 +108,12 @@ static const struct bt_data scan_response[] = {
 static void connected(struct bt_conn *conn, uint8_t err)
 {
     if (err) {
-        set_rgb(1, 0, 0);
         printk("Connection failed: %u\n", err);
         return;
     }
 
     current_conn = bt_conn_ref(conn);
-    set_rgb(0, 0, 1);
+    set_rgb(0, 0, 255);
 
     printk("HOLYIOT connected\n");
 }
@@ -124,7 +125,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
         current_conn = NULL;
     }
 
-    set_rgb(0, 1, 0);
+    set_rgb(0, 255, 0);
 
     printk("Disconnected: %u\n", reason);
 }
@@ -141,16 +142,30 @@ int main(void)
     gpio_dev = device_get_binding(LED_PORT);
 
     if (!gpio_dev) {
-        printk("GPIO device unavailable\n");
+        printk("GPIO unavailable\n");
         return 0;
     }
 
-    gpio_pin_configure(gpio_dev, LED_RED_PIN,
-                       GPIO_OUTPUT_ACTIVE);
-    gpio_pin_configure(gpio_dev, LED_GREEN_PIN,
-                       GPIO_OUTPUT_ACTIVE);
-    gpio_pin_configure(gpio_dev, LED_BLUE_PIN,
-                       GPIO_OUTPUT_ACTIVE);
+    err = gpio_pin_configure(gpio_dev, LED_RED_PIN,
+                             GPIO_OUTPUT_ACTIVE);
+    if (err) {
+        printk("Red GPIO error: %d\n", err);
+        return 0;
+    }
+
+    err = gpio_pin_configure(gpio_dev, LED_GREEN_PIN,
+                             GPIO_OUTPUT_ACTIVE);
+    if (err) {
+        printk("Green GPIO error: %d\n", err);
+        return 0;
+    }
+
+    err = gpio_pin_configure(gpio_dev, LED_BLUE_PIN,
+                             GPIO_OUTPUT_ACTIVE);
+    if (err) {
+        printk("Blue GPIO error: %d\n", err);
+        return 0;
+    }
 
     set_rgb(0, 0, 0);
 
@@ -159,12 +174,12 @@ int main(void)
     err = bt_enable(NULL);
 
     if (err) {
-        printk("Bluetooth init failed: %d\n", err);
-        set_rgb(1, 0, 0);
+        printk("Bluetooth error: %d\n", err);
+        set_rgb(255, 0, 0);
         return 0;
     }
 
-    set_rgb(0, 1, 0);
+    set_rgb(0, 255, 0);
 
     err = bt_le_adv_start(
         BT_LE_ADV_CONN_FAST_1,
@@ -175,8 +190,8 @@ int main(void)
     );
 
     if (err) {
-        printk("Advertising failed: %d\n", err);
-        set_rgb(1, 0, 0);
+        printk("Advertising error: %d\n", err);
+        set_rgb(255, 0, 0);
         return 0;
     }
 
