@@ -1,0 +1,39 @@
+
+name: Build HOLYIOT firmware
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          path: app
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Zephyr and SDK
+        uses: zephyrproject-rtos/action-zephyr-setup@v1
+        with:
+          app-path: app
+          toolchains: arm-zephyr-eabi
+
+      - name: Build firmware
+        working-directory: app
+        run: west build -p always -b holyiot_21014 app
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: holyiot-firmware
+          path: app/build/zephyr/
