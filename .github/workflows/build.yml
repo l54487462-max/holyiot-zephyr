@@ -30,7 +30,7 @@ jobs:
 
       - name: Build firmware
         working-directory: app
-        run: west build -p always -b holyiot_21014 app
+        run: west build -p always -b holyiot_21014 .
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4
