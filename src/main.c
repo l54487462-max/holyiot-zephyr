@@ -167,7 +167,7 @@ int main(void)
     set_rgb(0, 1, 0);
 
     err = bt_le_adv_start(
-        BT_LE_ADV_CONN,
+        BT_LE_ADV_CONN_FAST_1,
         advertising,
         ARRAY_SIZE(advertising),
         scan_response,
