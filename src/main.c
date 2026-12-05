@@ -5,16 +5,16 @@
 #include <zephyr/bluetooth/bluetooth.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/bluetooth/gatt.h>
-#include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
-/* HOLYIOT-21014 RGB */
-#define LED_PORT      "GPIO_0"
+/* HOLYIOT-21014 */
+#define LED_PORT "GPIO_0"
+
 #define LED_RED_PIN   29
 #define LED_GREEN_PIN 30
 #define LED_BLUE_PIN  28
 
-/* Custom Bluetooth UUIDs */
+/* Custom UUIDs */
 #define BT_UUID_HOLYIOT_SERVICE \
     BT_UUID_DECLARE_128(BT_UUID_128_ENCODE( \
     0x7b2e0001, 0x6d3a, 0x4f91, 0xa2c8, 0x5e1042101400))
@@ -24,10 +24,11 @@
     0x7b2e0002, 0x6d3a, 0x4f91, 0xa2c8, 0x5e1042101400))
 
 static const struct device *gpio_dev;
-static uint8_t rgb[3] = {0, 0, 0};
 static struct bt_conn *current_conn;
 
-/* LEDs active-low */
+static uint8_t rgb[3] = {0, 0, 0};
+
+/* RGB active-low */
 static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
 {
     rgb[0] = red;
@@ -39,7 +40,7 @@ static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
     gpio_pin_set(gpio_dev, LED_BLUE_PIN, blue ? 0 : 1);
 }
 
-/* GATT write */
+/* RGB write */
 static ssize_t rgb_write(
     struct bt_conn *conn,
     const struct bt_gatt_attr *attr,
@@ -56,13 +57,10 @@ static ssize_t rgb_write(
 
     set_rgb(data[0], data[1], data[2]);
 
-    printk("RGB: %u %u %u\n",
-           data[0], data[1], data[2]);
-
     return len;
 }
 
-/* GATT read */
+/* RGB read */
 static ssize_t rgb_read(
     struct bt_conn *conn,
     const struct bt_gatt_attr *attr,
@@ -75,7 +73,7 @@ static ssize_t rgb_read(
         rgb, sizeof(rgb));
 }
 
-/* Bluetooth service */
+/* GATT service */
 BT_GATT_SERVICE_DEFINE(holyiot_service,
     BT_GATT_PRIMARY_SERVICE(BT_UUID_HOLYIOT_SERVICE),
 
@@ -89,7 +87,7 @@ BT_GATT_SERVICE_DEFINE(holyiot_service,
     )
 );
 
-/* Advertising */
+/* BLE advertising */
 static const struct bt_data advertising[] = {
     BT_DATA_BYTES(BT_DATA_FLAGS,
         BT_LE_AD_GENERAL | BT_LE_AD_NO_BREDR),
@@ -101,20 +99,21 @@ static const struct bt_data scan_response[] = {
         sizeof(CONFIG_BT_DEVICE_NAME) - 1),
 };
 
-/* Connection events */
+/* Connected */
 static void connected(struct bt_conn *conn, uint8_t err)
 {
     if (err) {
-        printk("Connection error: %u\n", err);
+        set_rgb(255, 0, 0);
         return;
     }
 
     current_conn = bt_conn_ref(conn);
-    set_rgb(0, 0, 255);
 
-    printk("HOLYIOT connected\n");
+    /* Blue = connected */
+    set_rgb(0, 0, 255);
 }
 
+/* Disconnected */
 static void disconnected(struct bt_conn *conn, uint8_t reason)
 {
     if (current_conn) {
@@ -122,9 +121,8 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
         current_conn = NULL;
     }
 
+    /* Green = advertising */
     set_rgb(0, 255, 0);
-
-    printk("Disconnected: %u\n", reason);
 }
 
 BT_CONN_CB_DEFINE(conn_callbacks) = {
@@ -139,40 +137,24 @@ int main(void)
     gpio_dev = device_get_binding(LED_PORT);
 
     if (!gpio_dev) {
-        printk("GPIO unavailable\n");
         return 0;
     }
 
-    err = gpio_pin_configure(gpio_dev, LED_RED_PIN, GPIO_OUTPUT);
-    if (err) {
-        printk("Red GPIO error: %d\n", err);
-        return 0;
-    }
+    gpio_pin_configure(gpio_dev, LED_RED_PIN, GPIO_OUTPUT);
+    gpio_pin_configure(gpio_dev, LED_GREEN_PIN, GPIO_OUTPUT);
+    gpio_pin_configure(gpio_dev, LED_BLUE_PIN, GPIO_OUTPUT);
 
-    err = gpio_pin_configure(gpio_dev, LED_GREEN_PIN, GPIO_OUTPUT);
-    if (err) {
-        printk("Green GPIO error: %d\n", err);
-        return 0;
-    }
-
-    err = gpio_pin_configure(gpio_dev, LED_BLUE_PIN, GPIO_OUTPUT);
-    if (err) {
-        printk("Blue GPIO error: %d\n", err);
-        return 0;
-    }
-
+    /* LEDs off */
     set_rgb(0, 0, 0);
-
-    printk("Starting HOLYIOT-21014\n");
 
     err = bt_enable(NULL);
 
     if (err) {
-        printk("Bluetooth error: %d\n", err);
         set_rgb(255, 0, 0);
         return 0;
     }
 
+    /* Green = Bluetooth ready */
     set_rgb(0, 255, 0);
 
     err = bt_le_adv_start(
@@ -184,15 +166,12 @@ int main(void)
     );
 
     if (err) {
-        printk("Advertising error: %d\n", err);
         set_rgb(255, 0, 0);
         return 0;
     }
 
-    printk("HOLYIOT-21014 advertising\n");
-
     while (1) {
-        k_sleep(K_SECONDS(10));
+        k_sleep(K_SECONDS(30));
     }
 
     return 0;
