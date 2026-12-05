@@ -17,13 +17,11 @@
 /* Custom Bluetooth UUIDs */
 #define BT_UUID_HOLYIOT_SERVICE \
     BT_UUID_DECLARE_128(BT_UUID_128_ENCODE( \
-    0x7b2e0001, 0x6d3a, 0x4f91, \
-    0xa2, 0xc8, 0x5e, 0x10, 0x42, 0x10, 0x14, 0x00))
+    0x7b2e0001, 0x6d3a, 0x4f91, 0xa2c8, 0x5e1042101400))
 
 #define BT_UUID_HOLYIOT_RGB \
     BT_UUID_DECLARE_128(BT_UUID_128_ENCODE( \
-    0x7b2e0002, 0x6d3a, 0x4f91, \
-    0xa2, 0xc8, 0x5e, 0x10, 0x42, 0x10, 0x14, 0x00))
+    0x7b2e0002, 0x6d3a, 0x4f91, 0xa2c8, 0x5e1042101400))
 
 static const struct device *gpio_dev;
 static uint8_t rgb[3] = {0, 0, 0};
@@ -145,9 +143,23 @@ int main(void)
         return 0;
     }
 
-    gpio_pin_configure(gpio_dev, LED_RED_PIN, GPIO_OUTPUT);
-    gpio_pin_configure(gpio_dev, LED_GREEN_PIN, GPIO_OUTPUT);
-    gpio_pin_configure(gpio_dev, LED_BLUE_PIN, GPIO_OUTPUT);
+    err = gpio_pin_configure(gpio_dev, LED_RED_PIN, GPIO_OUTPUT);
+    if (err) {
+        printk("Red GPIO error: %d\n", err);
+        return 0;
+    }
+
+    err = gpio_pin_configure(gpio_dev, LED_GREEN_PIN, GPIO_OUTPUT);
+    if (err) {
+        printk("Green GPIO error: %d\n", err);
+        return 0;
+    }
+
+    err = gpio_pin_configure(gpio_dev, LED_BLUE_PIN, GPIO_OUTPUT);
+    if (err) {
+        printk("Blue GPIO error: %d\n", err);
+        return 0;
+    }
 
     set_rgb(0, 0, 0);
 
